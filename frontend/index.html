@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDF Course Agent</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* ── Tokens ─────────────────────────────────────────── */
+      :root {
+        --bg: #0e0f11;
+        --surface: #16181c;
+        --border: #2a2d35;
+        --accent: #5b8fff;
+        --accent-dim: #1e2d4d;
+        --green: #3ecf8e;
+        --green-dim: #0d2b1e;
+        --red: #ff5c5c;
+        --text: #e4e6ed;
+        --muted: #6b7280;
+        --mono: "IBM Plex Mono", monospace;
+        --sans: "IBM Plex Sans", sans-serif;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--text);
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: 280px 1fr;
+        grid-template-rows: 1fr;
+        overflow: hidden;
+      }
+
+      /* ── Sidebar ────────────────────────────────────────── */
+      aside {
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        padding: 24px 20px;
+        gap: 24px;
+        overflow-y: auto;
+      }
+
+      .brand {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .brand-tag {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+
+      .brand h1 {
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      /* Status pill */
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-family: var(--mono);
+        font-size: 11px;
+        padding: 6px 12px;
+        border-radius: 99px;
+        background: var(--green-dim);
+        color: var(--green);
+        border: 1px solid #1e4d38;
+        transition: all 0.3s;
+      }
+      .status-pill.idle {
+        background: #1e1a10;
+        color: #a08030;
+        border-color: #3a2e10;
+      }
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        animation: pulse 2s infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.4;
+        }
+      }
+
+      /* Upload zone */
+      .upload-section h2 {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 12px;
+      }
+
+      .drop-zone {
+        border: 1.5px dashed var(--border);
+        border-radius: 10px;
+        padding: 24px 16px;
+        text-align: center;
+        cursor: pointer;
+        transition:
+          border-color 0.2s,
+          background 0.2s;
+        position: relative;
+      }
+      .drop-zone:hover,
+      .drop-zone.dragging {
+        border-color: var(--accent);
+        background: var(--accent-dim);
+      }
+      .drop-zone input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .drop-icon {
+        font-size: 28px;
+        margin-bottom: 8px;
+      }
+      .drop-zone p {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .drop-zone strong {
+        color: var(--accent);
+      }
+
+      /* Upload progress */
+      .upload-feedback {
+        font-family: var(--mono);
+        font-size: 11px;
+        margin-top: 10px;
+        padding: 8px 12px;
+        border-radius: 7px;
+        display: none;
+      }
+      .upload-feedback.success {
+        background: var(--green-dim);
+        color: var(--green);
+        display: block;
+      }
+      .upload-feedback.error {
+        background: #2d1010;
+        color: var(--red);
+        display: block;
+      }
+      .upload-feedback.loading {
+        background: var(--accent-dim);
+        color: var(--accent);
+        display: block;
+      }
+
+      /* Loaded files list */
+      .files-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .file-chip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--mono);
+        font-size: 11px;
+        padding: 7px 10px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        color: var(--text);
+        overflow: hidden;
+      }
+      .file-chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* Actions */
+      .sidebar-actions {
+        margin-top: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .btn-ghost {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 11px;
+        padding: 8px 14px;
+        border-radius: 7px;
+        cursor: pointer;
+        transition:
+          border-color 0.2s,
+          color 0.2s;
+        text-align: left;
+      }
+      .btn-ghost:hover {
+        border-color: var(--text);
+        color: var(--text);
+      }
+      .btn-ghost.danger:hover {
+        border-color: var(--red);
+        color: var(--red);
+      }
+
+      /* ── Main chat ──────────────────────────────────────── */
+      main {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .chat-header {
+        padding: 18px 28px;
+        border-bottom: 1px solid var(--border);
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+
+      .messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .messages::-webkit-scrollbar {
+        width: 5px;
+      }
+      .messages::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .messages::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 99px;
+      }
+
+      /* Bubbles */
+      .msg {
+        display: flex;
+        flex-direction: column;
+        max-width: 80%;
+      }
+      .msg.user {
+        align-self: flex-end;
+        align-items: flex-end;
+      }
+      .msg.bot {
+        align-self: flex-start;
+        align-items: flex-start;
+      }
+
+      .bubble {
+        padding: 13px 17px;
+        border-radius: 14px;
+        font-size: 14px;
+        line-height: 1.65;
+      }
+      .msg.user .bubble {
+        background: var(--accent);
+        color: #fff;
+        border-bottom-right-radius: 4px;
+      }
+      .msg.bot .bubble {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-bottom-left-radius: 4px;
+      }
+
+      /* Sources accordion */
+      .sources {
+        margin-top: 8px;
+        width: 100%;
+      }
+      .sources-toggle {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        background: none;
+        border: none;
+        cursor: pointer;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .sources-toggle:hover {
+        color: var(--text);
+      }
+      .sources-list {
+        margin-top: 8px;
+        display: none;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .sources-list.open {
+        display: flex;
+      }
+      .source-card {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--accent);
+        border-radius: 7px;
+        padding: 9px 13px;
+        font-size: 12px;
+      }
+      .source-meta {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--accent);
+        margin-bottom: 5px;
+      }
+      .source-excerpt {
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      /* Typing indicator */
+      .typing {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 13px 17px;
+      }
+      .typing span {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--muted);
+        animation: bounce 0.9s infinite;
+      }
+      .typing span:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .typing span:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      @keyframes bounce {
+        0%,
+        80%,
+        100% {
+          transform: translateY(0);
+        }
+        40% {
+          transform: translateY(-6px);
+        }
+      }
+
+      /* Welcome */
+      .welcome {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        height: 100%;
+        text-align: center;
+        color: var(--muted);
+      }
+      .welcome-icon {
+        font-size: 48px;
+      }
+      .welcome h2 {
+        font-size: 20px;
+        color: var(--text);
+        font-weight: 600;
+      }
+      .welcome p {
+        font-size: 14px;
+        max-width: 380px;
+        line-height: 1.6;
+      }
+      .welcome-hint {
+        font-family: var(--mono);
+        font-size: 11px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 8px 16px;
+        border-radius: 99px;
+      }
+
+      /* Input bar */
+      .input-bar {
+        padding: 18px 28px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        gap: 12px;
+        align-items: flex-end;
+        flex-shrink: 0;
+      }
+      .input-wrap {
+        flex: 1;
+        position: relative;
+      }
+      textarea {
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        color: var(--text);
+        font-family: var(--sans);
+        font-size: 14px;
+        padding: 13px 16px;
+        resize: none;
+        outline: none;
+        transition: border-color 0.2s;
+        max-height: 180px;
+        min-height: 50px;
+        overflow-y: auto;
+      }
+      textarea:focus {
+        border-color: var(--accent);
+      }
+      textarea::placeholder {
+        color: var(--muted);
+      }
+
+      .send-btn {
+        background: var(--accent);
+        border: none;
+        color: #fff;
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        cursor: pointer;
+        font-size: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition:
+          opacity 0.2s,
+          transform 0.1s;
+      }
+      .send-btn:hover {
+        opacity: 0.85;
+      }
+      .send-btn:active {
+        transform: scale(0.95);
+      }
+      .send-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+
+      /* Responsive */
+      @media (max-width: 700px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto 1fr;
+        }
+        aside {
+          flex-direction: row;
+          flex-wrap: wrap;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+          padding: 16px;
+          gap: 12px;
+        }
+        .sidebar-actions {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ── Sidebar ───────────────────────────────────────────── -->
+    <aside>
+      <div class="brand">
+        <span class="brand-tag">RAG · LangChain</span>
+        <h1>Course Agent</h1>
+      </div>
+
+      <div id="statusPill" class="status-pill idle">
+        <span class="status-dot"></span>
+        <span id="statusText">Aucun PDF chargé</span>
+      </div>
+
+      <div class="upload-section">
+        <h2>Documents</h2>
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="fileInput" accept=".pdf" multiple />
+          <div class="drop-icon">📄</div>
+          <p>Glisse un PDF ici ou <strong>clique pour parcourir</strong></p>
+        </div>
+        <div class="upload-feedback" id="uploadFeedback"></div>
+        <div class="files-list" id="filesList"></div>
+      </div>
+
+      <div class="sidebar-actions">
+        <button class="btn-ghost" onclick="resetMemory()">
+          🔄 Effacer la conversation
+        </button>
+        <button class="btn-ghost danger" onclick="resetAll()">
+          🗑 Tout réinitialiser
+        </button>
+      </div>
+    </aside>
+
+    <!-- ── Chat ──────────────────────────────────────────────── -->
+    <main>
+      <div class="chat-header">
+        pdf-course-agent &nbsp;/&nbsp; posez une question sur vos documents
+      </div>
+
+      <div class="messages" id="messages">
+        <div class="welcome" id="welcome">
+          <div class="welcome-icon">🎓</div>
+          <h2>Votre assistant de cours</h2>
+          <p>
+            Chargez un ou plusieurs PDF depuis le panneau de gauche, puis posez
+            vos questions.
+          </p>
+          <span class="welcome-hint">→ Essayez : "Résume le chapitre 1"</span>
+        </div>
+      </div>
+
+      <div class="input-bar">
+        <div class="input-wrap">
+          <textarea
+            id="questionInput"
+            placeholder="Posez votre question…"
+            rows="1"
+            onkeydown="handleKey(event)"
+            oninput="autoResize(this)"
+          ></textarea>
+        </div>
+        <button class="send-btn" id="sendBtn" onclick="sendQuestion()">
+          ↑
+        </button>
+      </div>
+    </main>
+
+    <script>
+      const API = ""; // même origine
+      const uploadedFiles = [];
+      let isWaiting = false;
+
+      // ── Status ──────────────────────────────────────────────
+      async function checkStatus() {
+        try {
+          const r = await fetch(`${API}/status`);
+          const d = await r.json();
+          setStatus(d.ready);
+        } catch {}
+      }
+
+      function setStatus(ready) {
+        const pill = document.getElementById("statusPill");
+        const txt = document.getElementById("statusText");
+        if (ready) {
+          pill.className = "status-pill";
+          txt.textContent = "Prêt à répondre";
+        } else {
+          pill.className = "status-pill idle";
+          txt.textContent = "Aucun PDF chargé";
+        }
+      }
+
+      // ── Upload ──────────────────────────────────────────────
+      const dropZone = document.getElementById("dropZone");
+      const fileInput = document.getElementById("fileInput");
+      const feedback = document.getElementById("uploadFeedback");
+      const filesList = document.getElementById("filesList");
+
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dragging");
+      });
+      dropZone.addEventListener("dragleave", () =>
+        dropZone.classList.remove("dragging"),
+      );
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragging");
+        uploadFiles([...e.dataTransfer.files]);
+      });
+      fileInput.addEventListener("change", () =>
+        uploadFiles([...fileInput.files]),
+      );
+
+      async function uploadFiles(files) {
+        const pdfs = files.filter((f) => f.name.endsWith(".pdf"));
+        if (!pdfs.length) {
+          showFeedback("Seuls les fichiers PDF sont acceptés.", "error");
+          return;
+        }
+
+        for (const file of pdfs) {
+          showFeedback(`Chargement de ${file.name}…`, "loading");
+          const fd = new FormData();
+          fd.append("file", file);
+          try {
+            const r = await fetch(`${API}/upload`, {
+              method: "POST",
+              body: fd,
+            });
+            const d = await r.json();
+            if (!r.ok) {
+              showFeedback(d.detail, "error");
+              continue;
+            }
+            showFeedback(`✅ ${file.name} — ${d.chunks} chunks`, "success");
+            if (!uploadedFiles.includes(file.name)) {
+              uploadedFiles.push(file.name);
+              addFileChip(file.name);
+            }
+            setStatus(true);
+            hideWelcome();
+          } catch (e) {
+            showFeedback("Erreur réseau.", "error");
+          }
+        }
+      }
+
+      function showFeedback(msg, type) {
+        feedback.textContent = msg;
+        feedback.className = `upload-feedback ${type}`;
+      }
+
+      function addFileChip(name) {
+        const chip = document.createElement("div");
+        chip.className = "file-chip";
+        chip.innerHTML = `<span>📎 ${name}</span>`;
+        filesList.appendChild(chip);
+      }
+
+      // ── Chat ────────────────────────────────────────────────
+      function hideWelcome() {
+        const w = document.getElementById("welcome");
+        if (w) w.remove();
+      }
+
+      function autoResize(el) {
+        el.style.height = "auto";
+        el.style.height = Math.min(el.scrollHeight, 180) + "px";
+      }
+
+      function handleKey(e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendQuestion();
+        }
+      }
+
+      function appendMessage(role, html, sources = []) {
+        const container = document.getElementById("messages");
+        const msg = document.createElement("div");
+        msg.className = `msg ${role}`;
+
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+        bubble.innerHTML = html;
+        msg.appendChild(bubble);
+
+        if (sources.length) {
+          const src = document.createElement("div");
+          src.className = "sources";
+
+          const toggle = document.createElement("button");
+          toggle.className = "sources-toggle";
+          toggle.innerHTML = `▸ ${sources.length} source${sources.length > 1 ? "s" : ""}`;
+          toggle.onclick = () => {
+            list.classList.toggle("open");
+            toggle.innerHTML = list.classList.contains("open")
+              ? `▾ ${sources.length} source${sources.length > 1 ? "s" : ""}`
+              : `▸ ${sources.length} source${sources.length > 1 ? "s" : ""}`;
+          };
+
+          const list = document.createElement("div");
+          list.className = "sources-list";
+          sources.forEach((s) => {
+            const card = document.createElement("div");
+            card.className = "source-card";
+            card.innerHTML = `
+          <div class="source-meta">${s.file} — p. ${s.page}</div>
+          <div class="source-excerpt">${s.excerpt}</div>
+        `;
+            list.appendChild(card);
+          });
+
+          src.appendChild(toggle);
+          src.appendChild(list);
+          msg.appendChild(src);
+        }
+
+        container.appendChild(msg);
+        container.scrollTop = container.scrollHeight;
+        return msg;
+      }
+
+      function appendTyping() {
+        const container = document.getElementById("messages");
+        const msg = document.createElement("div");
+        msg.className = "msg bot";
+        msg.id = "typing";
+        const bubble = document.createElement("div");
+        bubble.className = "bubble typing";
+        bubble.innerHTML = "<span></span><span></span><span></span>";
+        msg.appendChild(bubble);
+        container.appendChild(msg);
+        container.scrollTop = container.scrollHeight;
+      }
+
+      function removeTyping() {
+        document.getElementById("typing")?.remove();
+      }
+
+      async function sendQuestion() {
+        if (isWaiting) return;
+        const input = document.getElementById("questionInput");
+        const question = input.value.trim();
+        if (!question) return;
+
+        hideWelcome();
+        input.value = "";
+        input.style.height = "auto";
+        isWaiting = true;
+        document.getElementById("sendBtn").disabled = true;
+
+        appendMessage("user", escapeHtml(question));
+        appendTyping();
+
+        try {
+          const r = await fetch(`${API}/ask`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question }),
+          });
+          const d = await r.json();
+          removeTyping();
+          if (!r.ok) {
+            appendMessage("bot", `⚠️ ${d.detail}`);
+          } else {
+            appendMessage("bot", mdToHtml(d.answer), d.sources);
+          }
+        } catch {
+          removeTyping();
+          appendMessage(
+            "bot",
+            "⚠️ Erreur réseau. Vérifiez que le serveur est lancé.",
+          );
+        }
+
+        isWaiting = false;
+        document.getElementById("sendBtn").disabled = false;
+      }
+
+      async function resetMemory() {
+        await fetch(`${API}/reset-memory`, { method: "POST" });
+        const c = document.getElementById("messages");
+        c.innerHTML = "";
+        appendMessage(
+          "bot",
+          "✅ Historique de conversation effacé. Le contexte des PDFs est conservé.",
+        );
+      }
+
+      async function resetAll() {
+        if (!confirm("Effacer tous les PDFs et la conversation ?")) return;
+        await fetch(`${API}/reset-all`, { method: "POST" });
+        document.getElementById("messages").innerHTML = "";
+        document.getElementById("filesList").innerHTML = "";
+        uploadedFiles.length = 0;
+        setStatus(false);
+        appendMessage(
+          "bot",
+          "🗑 Tout a été réinitialisé. Uploadez de nouveaux PDFs pour recommencer.",
+        );
+      }
+
+      // Minimal markdown → html (bold, italic, code, newlines)
+      function mdToHtml(text) {
+        return escapeHtml(text)
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/\*(.+?)\*/g, "<em>$1</em>")
+          .replace(
+            /`(.+?)`/g,
+            '<code style="font-family:var(--mono);background:var(--bg);padding:1px 5px;border-radius:4px;">$1</code>',
+          )
+          .replace(/\n/g, "<br>");
+      }
+
+      function escapeHtml(t) {
+        return t
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      checkStatus();
+    </script>
+  </body>
+</html>
